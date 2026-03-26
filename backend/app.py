@@ -14,6 +14,15 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__, template_folder='../frontend/templates', static_folder='../frontend/static')
 
+def create_session(profile_name=None):
+    """Create boto3 session. Use default credential chain when profile is empty or 'default'."""
+    if profile_name and profile_name != 'default':
+        try:
+            return boto3.Session(profile_name=profile_name)
+        except Exception:
+            pass
+    return boto3.Session()
+
 # 添加安全响应头
 @app.after_request
 def add_security_headers(response):
@@ -34,7 +43,7 @@ def get_profiles():
     logger.info("GET /api/profiles - profile=%s, region=%s", profile, region)
     
     try:
-        session = boto3.Session(profile_name=profile)
+        session = create_session(profile)
         tagger = BedrockTagger(session, region)
         bedrock = session.client('bedrock', region_name=region)
         
@@ -135,7 +144,7 @@ def get_models():
     profile = request.args.get('profile', 'default')
     region = request.args.get('region', 'us-east-1')
     
-    session = boto3.Session(profile_name=profile)
+    session = create_session(profile)
     bedrock = session.client('bedrock', region_name=region)
     
     response = bedrock.list_foundation_models()
@@ -177,7 +186,7 @@ def create_tags():
     profile_arn = data.get('profileArn')
     tags = data.get('tags', [])
     
-    session = boto3.Session(profile_name=profile)
+    session = create_session(profile)
     tagger = BedrockTagger(session, region)
     
     success = tagger.tag_inference_profile(profile_arn, tags)
@@ -200,7 +209,7 @@ def create_profiles():
         
         logger.info("POST /api/create-profiles - profile=%s, region=%s, count=%d, tags=%s", aws_profile, region, len(profiles), tags)
         
-        session = boto3.Session(profile_name=aws_profile)
+        session = create_session(aws_profile)
         tagger = BedrockTagger(session, region)
         
         created = []
@@ -237,7 +246,7 @@ def get_application_profiles():
         tag_key = request.args.get('tag_key', '')
         logger.info("GET /api/application-profiles - profile=%s, region=%s, tag_key=%s", profile, region, tag_key)
         
-        session = boto3.Session(profile_name=profile)
+        session = create_session(profile)
         tagger = BedrockTagger(session, region)
         
         profiles = tagger.list_inference_profiles(type='APPLICATION')
@@ -261,7 +270,7 @@ def update_profile_tags():
         
         logger.info("PUT /api/profile/tags - profile_arn=%s, tags=%s", profile_arn, tags)
         
-        session = boto3.Session(profile_name=aws_profile)
+        session = create_session(aws_profile)
         tagger = BedrockTagger(session, region)
         
         success = tagger.tag_inference_profile(profile_arn, tags, replace=True)
@@ -280,7 +289,7 @@ def delete_profile():
         
         logger.info("DELETE /api/profile - profile_arn=%s, aws_profile=%s, region=%s", profile_arn, aws_profile, region)
         
-        session = boto3.Session(profile_name=aws_profile)
+        session = create_session(aws_profile)
         tagger = BedrockTagger(session, region)
         
         success = tagger.delete_inference_profile(profile_arn)
@@ -299,7 +308,7 @@ def map_dashboard_v2_metrics():
         profile = data.get('awsProfile', 'default')
         region = data.get('region', 'us-west-2')
 
-        session = boto3.Session(profile_name=profile)
+        session = create_session(profile)
         cloudwatch = session.client('cloudwatch', region_name=region)
 
         if data.get('startTime') and data.get('endTime'):
@@ -416,7 +425,7 @@ def map_dashboard_v2_profiles():
 
         logger.info("POST /api/map-dashboard/v2/profiles - profile=%s, region=%s", profile, region)
 
-        session = boto3.Session(profile_name=profile)
+        session = create_session(profile)
         tagger = BedrockTagger(session, region)
 
         all_app_profiles = tagger.list_inference_profiles(type='APPLICATION')
@@ -476,7 +485,7 @@ def map_dashboard():
         
         logger.info("POST /api/map-dashboard - profile=%s, region=%s, days=%d, map_project=%s", profile, region, days, map_project)
         
-        session = boto3.Session(profile_name=profile)
+        session = create_session(profile)
         cloudwatch = session.client('cloudwatch', region_name=region)
         tagger = BedrockTagger(session, region)
         bedrock = session.client('bedrock', region_name=region)
@@ -656,7 +665,7 @@ def get_map_projects():
         profile = request.args.get('profile', 'default')
         region = request.args.get('region', 'us-west-2')
         
-        session = boto3.Session(profile_name=profile)
+        session = create_session(profile)
         tagger = BedrockTagger(session, region)
         
         all_profiles = tagger.list_inference_profiles(type='APPLICATION')
@@ -678,4 +687,4 @@ def get_map_projects():
         return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':
-    app.run(debug=False, host='127.0.0.1', port=3010)
+    app.run(debug=False, host='0.0.0.0', port=3010)
